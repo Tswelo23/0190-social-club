@@ -230,14 +230,14 @@ function Contributions() {
       formData.interestContribution || 0
     );
 
-    if (
-      formData.amount === "" ||
-      !Number.isFinite(savingsAmount) ||
-      savingsAmount <= 0
-    ) {
-      setError("Savings contribution must be greater than zero.");
-      return;
-    }
+   if (
+  formData.amount === "" ||
+  !Number.isFinite(savingsAmount) ||
+  savingsAmount < 0
+) {
+  setError("Savings contribution cannot be negative.");
+  return;
+}
 
     if (
       !Number.isFinite(interestContribution) ||
