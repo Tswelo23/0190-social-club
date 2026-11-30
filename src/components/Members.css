@@ -1538,3 +1538,271 @@
     flex-wrap: wrap;
   }
 }
+
+/* =========================================================
+   MEMBER ACCOUNT LINKING - APPEND TO Members.css
+========================================================= */
+
+.member-registration-section {
+  margin-bottom: 22px;
+}
+
+.member-registration-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.member-registration-heading strong {
+  color: #142642;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.member-registration-heading span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.member-registration-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.member-mode-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 15px 13px;
+  border: 1px solid #dbe2ec;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #142642;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.member-mode-card > svg {
+  color: #b58a3b;
+}
+
+.member-mode-card strong {
+  color: #142642;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.member-mode-card span {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.member-mode-card:hover,
+.member-mode-card:focus-visible {
+  border-color: #b58a3b;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(181, 138, 59, 0.12);
+}
+
+.member-mode-card.active {
+  border-color: #b58a3b;
+  background: #fffaf0;
+  box-shadow: inset 0 0 0 1px #b58a3b;
+}
+
+.member-form-group > select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid #d6deea;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #142642;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.member-form-group > select:focus {
+  border-color: #b58a3b;
+  box-shadow: 0 0 0 3px rgba(181, 138, 59, 0.12);
+}
+
+.member-form-group > small {
+  display: block;
+  margin-top: 7px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.member-account-capacity {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px 12px;
+  align-items: center;
+  margin-top: 11px;
+  padding: 11px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.member-account-capacity span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.member-account-capacity strong {
+  color: #142642;
+  font-size: 12px;
+}
+
+.member-account-capacity-track {
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.member-account-capacity-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #b58a3b;
+  transition: width 180ms ease;
+}
+
+.member-feature-notice {
+  margin: 14px 0;
+  padding: 11px 13px;
+  border: 1px solid #f0d9a7;
+  border-radius: 9px;
+  background: #fffbeb;
+  color: #854d0e;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.member-login-summary {
+  display: flex;
+  min-width: 110px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.member-login-summary small {
+  color: #64748b;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.member-link-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.member-link-badge.primary {
+  background: #eaf1fb;
+  color: #1d4f91;
+}
+
+.member-link-badge.secondary {
+  background: #fef3c7;
+  color: #854d0e;
+}
+
+.member-default-info strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Dark theme */
+[data-theme="dark"] .member-registration-heading strong,
+[data-theme="dark"] .member-mode-card strong,
+[data-theme="dark"] .member-account-capacity strong {
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .member-registration-heading span,
+[data-theme="dark"] .member-mode-card span,
+[data-theme="dark"] .member-form-group > small,
+[data-theme="dark"] .member-account-capacity span,
+[data-theme="dark"] .member-login-summary small {
+  color: #aab7c8;
+}
+
+[data-theme="dark"] .member-mode-card,
+[data-theme="dark"] .member-form-group > select {
+  border-color: #475569;
+  background: #273449;
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .member-mode-card.active {
+  border-color: #d0ad68;
+  background: #3b3428;
+  box-shadow: inset 0 0 0 1px #d0ad68;
+}
+
+[data-theme="dark"] .member-mode-card > svg {
+  color: #e5c77e;
+}
+
+[data-theme="dark"] .member-account-capacity {
+  border-color: #475569;
+  background: #1e293b;
+}
+
+[data-theme="dark"] .member-account-capacity-track {
+  background: #475569;
+}
+
+[data-theme="dark"] .member-feature-notice {
+  border-color: #854d0e;
+  background: #451a03;
+  color: #fde68a;
+}
+
+[data-theme="dark"] .member-link-badge.primary {
+  background: #1e3a5f;
+  color: #bfdbfe;
+}
+
+[data-theme="dark"] .member-link-badge.secondary {
+  background: #78350f;
+  color: #fde68a;
+}
+
+@media (max-width: 760px) {
+  .member-registration-modes {
+    grid-template-columns: 1fr;
+  }
+
+  .member-mode-card {
+    display: grid;
+    grid-template-columns: 24px 1fr;
+    align-items: center;
+    column-gap: 10px;
+  }
+
+  .member-mode-card > span {
+    grid-column: 2;
+  }
+}
+

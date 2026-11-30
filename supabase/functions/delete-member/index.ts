@@ -9,7 +9,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const respond = (status: number, body: object) => {
+function respond(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -17,14 +17,20 @@ const respond = (status: number, body: object) => {
       "Content-Type": "application/json",
     },
   });
-};
+}
+
+function isUuid(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      value
+    )
+  );
+}
 
 Deno.serve(async (req: Request) => {
-  // Handle browser preflight requests.
   if (req.method === "OPTIONS") {
-    return new Response("ok", {
-      headers: corsHeaders,
-    });
+    return new Response("ok", { headers: corsHeaders });
   }
 
   if (req.method !== "POST") {
@@ -34,7 +40,10 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    // 1. Verify authentication.
+    // -----------------------------------------------------
+    // 1. VERIFY AUTHENTICATION
+    // -----------------------------------------------------
+
     const authorization = req.headers.get("Authorization");
 
     if (!authorization) {
@@ -53,18 +62,13 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Verify the person making the request.
-    const callerClient = createClient(
-      supabaseUrl,
-      anonKey,
-      {
-        global: {
-          headers: {
-            Authorization: authorization,
-          },
+    const callerClient = createClient(supabaseUrl, anonKey, {
+      global: {
+        headers: {
+          Authorization: authorization,
         },
-      }
-    );
+      },
+    });
 
     const {
       data: { user: caller },
@@ -77,41 +81,41 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Create privileged client only after authentication.
+    // -----------------------------------------------------
+    // 2. CREATE PRIVILEGED CLIENT AND VERIFY ADMIN
+    // -----------------------------------------------------
+
     const adminClient = createClient(
       supabaseUrl,
       serviceRoleKey
     );
 
-    // 2. Verify that the caller is an active administrator.
     const { data: adminProfile, error: adminError } =
       await adminClient
         .from("profiles")
-        .select("role, account_status")
+        .select("id, role, account_status")
         .eq("id", caller.id)
-        .single();
+        .maybeSingle();
 
     if (
       adminError ||
-      adminProfile?.role !== "admin" ||
-      adminProfile?.account_status !== "active"
+      !adminProfile ||
+      adminProfile.role !== "admin" ||
+      adminProfile.account_status !== "active"
     ) {
       return respond(403, {
         error: "Only active administrators can delete members.",
       });
     }
 
-    // 3. Validate the requested member ID.
+    // -----------------------------------------------------
+    // 3. VALIDATE THE MEMBER PROFILE ID
+    // -----------------------------------------------------
+
     const body = await req.json();
     const memberId = body?.memberId;
 
-    const uuidPattern =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-    if (
-      typeof memberId !== "string" ||
-      !uuidPattern.test(memberId)
-    ) {
+    if (!isUuid(memberId)) {
       return respond(400, {
         error: "A valid member ID is required.",
       });
@@ -123,26 +127,109 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 4. Verify that the target exists and is a member.
+    // -----------------------------------------------------
+    // 4. VERIFY THE TARGET PROFILE
+    // -----------------------------------------------------
+
     const { data: member, error: memberError } =
       await adminClient
         .from("profiles")
-        .select("id, role, full_name")
+        .select(
+          "id, role, full_name, member_number, account_status"
+        )
         .eq("id", memberId)
         .maybeSingle();
 
     if (memberError) {
-      throw new Error("Unable to verify the selected member.");
+      console.error("Member lookup failed:", memberError);
+
+      return respond(500, {
+        error: "Unable to verify the selected member.",
+      });
     }
 
     if (!member || member.role !== "member") {
       return respond(404, {
-        error: "Member not found.",
+        error: "Member profile not found.",
       });
     }
 
-    // 5. Check financial tables directly linked to member_id.
-    const directFinancialChecks = [
+    // -----------------------------------------------------
+    // 5. VERIFY THE PROFILE'S ACCOUNT LINK
+    // -----------------------------------------------------
+
+    const { data: memberLink, error: linkError } =
+      await adminClient
+        .from("member_account_links")
+        .select("auth_user_id, profile_id, is_primary")
+        .eq("profile_id", memberId)
+        .maybeSingle();
+
+    if (linkError || !memberLink) {
+      console.error("Member link lookup failed:", linkError);
+
+      return respond(409, {
+        error:
+          "This profile has no valid login association. Resolve its account link before attempting deletion.",
+      });
+    }
+
+    const isPrimary =
+      memberLink.auth_user_id === memberId &&
+      memberLink.is_primary === true;
+
+    const isSecondary =
+      memberLink.auth_user_id !== memberId &&
+      memberLink.is_primary === false;
+
+    if (!isPrimary && !isSecondary) {
+      return respond(409, {
+        error:
+          "The profile has an inconsistent primary or secondary account relationship. No deletion was performed.",
+      });
+    }
+
+    // -----------------------------------------------------
+    // 6. PREVENT DELETION OF A PRIMARY LOGIN WITH
+    //    ADDITIONAL LINKED PROFILES
+    // -----------------------------------------------------
+
+    const { data: linkedProfiles, error: linkedProfilesError } =
+      await adminClient
+        .from("member_account_links")
+        .select("profile_id")
+        .eq("auth_user_id", memberLink.auth_user_id);
+
+    if (linkedProfilesError || !linkedProfiles) {
+      console.error(
+        "Linked profile lookup failed:",
+        linkedProfilesError
+      );
+
+      return respond(500, {
+        error: "Unable to verify linked member profiles.",
+      });
+    }
+
+    if (linkedProfiles.length > 4) {
+      return respond(409, {
+        error:
+          "This login has an invalid number of linked profiles. Contact support before deleting any account.",
+      });
+    }
+
+    if (isPrimary && linkedProfiles.length > 1) {
+      return respond(409, {
+        error:
+          "This is the primary login for multiple member profiles. Remove the secondary profiles before deleting the primary login.",
+      });
+    }
+
+    // -----------------------------------------------------
+    // 7. CHECK FINANCIAL OWNERSHIP HISTORY
+    // -----------------------------------------------------
+
+    const financialOwnershipChecks = [
       {
         table: "contributions",
         description: "savings or interest contributions",
@@ -150,6 +237,10 @@ Deno.serve(async (req: Request) => {
       {
         table: "fines",
         description: "fines",
+      },
+      {
+        table: "interest_records",
+        description: "interest records",
       },
       {
         table: "loans",
@@ -161,7 +252,7 @@ Deno.serve(async (req: Request) => {
       },
     ];
 
-    for (const item of directFinancialChecks) {
+    for (const item of financialOwnershipChecks) {
       const { data, error } = await adminClient
         .from(item.table)
         .select("id")
@@ -175,7 +266,8 @@ Deno.serve(async (req: Request) => {
         );
 
         return respond(500, {
-          error: `Unable to verify ${item.description}. No deletion was performed.`,
+          error:
+            `Unable to verify ${item.description}. No deletion was performed.`,
         });
       }
 
@@ -183,124 +275,128 @@ Deno.serve(async (req: Request) => {
         return respond(409, {
           error:
             `Permanent deletion refused. This member has ${item.description}. ` +
-            "Mark the member as a former member to preserve their financial history.",
+            "Change the member's status instead to preserve their financial history.",
         });
       }
     }
 
-    // 6. Check fine payment history through fines.
-    const { data: memberFines, error: finesError } =
-      await adminClient
-        .from("fines")
+    // -----------------------------------------------------
+    // 8. PRESERVE FINANCIAL AUDIT ATTRIBUTION
+    // -----------------------------------------------------
+
+    const auditChecks = [
+      "contributions",
+      "fines",
+      "fine_payments",
+      "interest_records",
+      "loans",
+      "loan_repayments",
+      "other_payments",
+    ];
+
+    for (const table of auditChecks) {
+      const { data, error } = await adminClient
+        .from(table)
         .select("id")
-        .eq("member_id", memberId);
+        .eq("recorded_by", memberId)
+        .limit(1);
 
-    if (finesError) {
-      throw new Error(
-        "Unable to verify the member's fine history."
-      );
-    }
-
-    const fineIds = (memberFines || []).map(
-      (fine) => fine.id
-    );
-
-    if (fineIds.length > 0) {
-      const { data: finePayments, error: paymentError } =
-        await adminClient
-          .from("fine_payments")
-          .select("id")
-          .in("fine_id", fineIds)
-          .limit(1);
-
-      if (paymentError) {
-        throw new Error(
-          "Unable to verify the member's fine payment history."
+      if (error) {
+        console.error(
+          `Audit attribution check failed for ${table}:`,
+          error
         );
+
+        return respond(500, {
+          error:
+            "Unable to verify financial audit references. No deletion was performed.",
+        });
       }
 
-      if (finePayments && finePayments.length > 0) {
+      if (data && data.length > 0) {
         return respond(409, {
           error:
-            "Permanent deletion refused. This member has fine payment history. " +
-            "Mark the member as a former member instead.",
+            "Permanent deletion refused. This profile is referenced as the person who recorded financial transactions. Preserve the profile and change its membership status instead.",
         });
       }
     }
 
-    // 7. Check loan repayment history through loans.
-    const { data: memberLoans, error: loansError } =
-      await adminClient
-        .from("loans")
-        .select("id")
-        .eq("member_id", memberId);
+    // -----------------------------------------------------
+    // 9. DELETE A SECONDARY PROFILE ONLY
+    // The shared authentication login remains untouched.
+    // -----------------------------------------------------
 
-    if (loansError) {
-      throw new Error(
-        "Unable to verify the member's loan history."
-      );
-    }
-
-    const loanIds = (memberLoans || []).map(
-      (loan) => loan.id
-    );
-
-    if (loanIds.length > 0) {
-      const { data: repayments, error: repaymentError } =
+    if (isSecondary) {
+      const { data: deletedProfile, error: deleteProfileError } =
         await adminClient
-          .from("loan_repayments")
+          .from("profiles")
+          .delete()
+          .eq("id", memberId)
+          .eq("role", "member")
           .select("id")
-          .in("loan_id", loanIds)
-          .limit(1);
+          .maybeSingle();
 
-      if (repaymentError) {
-        throw new Error(
-          "Unable to verify the member's loan repayment history."
+      if (deleteProfileError || !deletedProfile) {
+        console.error(
+          "Secondary profile deletion failed:",
+          deleteProfileError
         );
-      }
 
-      if (repayments && repayments.length > 0) {
         return respond(409, {
           error:
-            "Permanent deletion refused. This member has loan repayment history. " +
-            "Mark the member as a former member instead.",
+            "The secondary profile could not be deleted.",
+          databaseError: deleteProfileError?.message || null,
+          databaseCode: deleteProfileError?.code || null,
+          databaseDetails: deleteProfileError?.details || null,
+          databaseHint: deleteProfileError?.hint || null,
         });
       }
+
+      return respond(200, {
+        success: true,
+        action: "secondary_profile_deleted",
+        message:
+          `${member.full_name || "Member"}'s secondary profile was removed. ` +
+          "The shared login and other linked profiles were preserved.",
+      });
     }
 
-    // 8. All financial checks passed.
-    // Attempt to delete the Auth account.
-    const { error: deleteError } =
+    // -----------------------------------------------------
+    // 10. DELETE A STANDALONE PRIMARY MEMBER LOGIN
+    // The database trigger removes the matching profile.
+    // -----------------------------------------------------
+
+    const { error: deleteAuthError } =
       await adminClient.auth.admin.deleteUser(memberId);
 
-    if (deleteError) {
-      console.error("Auth deletion failed:", deleteError);
+    if (deleteAuthError) {
+      console.error(
+        "Member authentication deletion failed:",
+        deleteAuthError
+      );
 
-      return respond(500, {
+      return respond(409, {
         error:
-          "The member could not be permanently deleted. " +
-          "Check the profiles-to-auth.users foreign key and its deletion rule.",
+          deleteAuthError.message ||
+          "The member login could not be deleted. No successful deletion was confirmed.",
       });
     }
 
     return respond(200, {
       success: true,
-      message: `${member.full_name || "Member"} was permanently deleted.`,
+      action: "standalone_member_deleted",
+      message:
+        `${member.full_name || "Member"} was permanently deleted.`,
     });
 
   } catch (error: unknown) {
-    console.error(
-      "Delete member function error:",
-      error
-    );
-
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Unexpected server error.";
+    console.error("Delete member function error:", error);
 
     return respond(500, {
-      error: message,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Unexpected server error.",
     });
   }
 });

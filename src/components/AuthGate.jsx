@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   ShieldAlert,
@@ -72,7 +71,6 @@ function PasswordUpdate() {
   return (
     <div className="login-page">
       <div className="login-card">
-
         <div className="login-brand">
           <div className="login-logo">0190</div>
           <h1>0190 Social Club</h1>
@@ -91,7 +89,6 @@ function PasswordUpdate() {
         </div>
 
         <form onSubmit={handleUpdatePassword}>
-
           <div className="login-field">
             <label>New Password</label>
 
@@ -186,7 +183,6 @@ function PasswordUpdate() {
               "Update Password"
             )}
           </button>
-
         </form>
 
         <div className="login-footer">
@@ -196,7 +192,6 @@ function PasswordUpdate() {
           </p>
           <span>0190 Social Club © {new Date().getFullYear()}</span>
         </div>
-
       </div>
     </div>
   );
@@ -205,10 +200,17 @@ function PasswordUpdate() {
 function AuthGate({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [profiles, setProfiles] = useState([]);
+  const [selectedProfileId, setSelectedProfileId] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [recoveryMode, setRecoveryMode] = useState(false);
+
+  /* =========================================
+     AUTHENTICATION SESSION
+  ========================================= */
 
   useEffect(() => {
     const {
@@ -224,9 +226,10 @@ function AuthGate({ children }) {
 
       setSession(nextSession);
       setProfile(null);
+      setProfiles([]);
+      setSelectedProfileId(null);
       setProfileError("");
 
-      // Do not load a profile while the user is resetting a password.
       setProfileLoading(
         Boolean(nextSession) && event !== "PASSWORD_RECOVERY"
       );
@@ -237,75 +240,279 @@ function AuthGate({ children }) {
     return () => subscription.unsubscribe();
   }, []);
 
+  /* =========================================
+     LOAD AUTHENTICATED USER'S PROFILES
+  ========================================= */
+
   useEffect(() => {
     if (recoveryMode) {
       setProfile(null);
+      setProfiles([]);
+      setSelectedProfileId(null);
       setProfileLoading(false);
       return;
     }
 
     if (!session?.user?.id) {
       setProfile(null);
+      setProfiles([]);
+      setSelectedProfileId(null);
       setProfileLoading(false);
       return;
     }
 
     let isActive = true;
 
-    const loadProfile = async () => {
+    const loadProfileAccess = async () => {
       setProfileLoading(true);
       setProfileError("");
 
-      const { data, error } = await supabase
-        .from("profiles")
-        .select(`
+      try {
+        const profileColumns = `
           id,
           full_name,
+          email,
           member_number,
           role,
           membership_status,
           account_status,
           joined_at
-        `)
-        .eq("id", session.user.id)
-        .maybeSingle();
+        `;
 
-      if (!isActive) return;
+        // Load the authenticated user's own profile.
+        const {
+          data: loginProfile,
+          error: loginProfileError,
+        } = await supabase
+          .from("profiles")
+          .select(profileColumns)
+          .eq("id", session.user.id)
+          .maybeSingle();
 
-      if (error) {
-        setProfileError(error.message);
-        setProfile(null);
-      } else if (!data) {
-        setProfileError(
-          "No club profile was found for this account."
+        if (!isActive) return;
+
+        if (loginProfileError) {
+          throw new Error(loginProfileError.message);
+        }
+
+        if (!loginProfile) {
+          throw new Error(
+            "No club profile was found for this login."
+          );
+        }
+
+        if (loginProfile.account_status !== "active") {
+          throw new Error(
+            "Your 0190 Social Club login has been disabled. Please contact an administrator."
+          );
+        }
+
+        // Administrators retain their existing single admin profile.
+        if (loginProfile.role === "admin") {
+          const adminProfile = {
+            ...loginProfile,
+            email: session.user.email || loginProfile.email,
+            is_primary: true,
+          };
+
+          if (!isActive) return;
+
+          setProfile(adminProfile);
+          setProfiles([adminProfile]);
+          setSelectedProfileId(adminProfile.id);
+          setProfileLoading(false);
+          return;
+        }
+
+        if (loginProfile.role !== "member") {
+          throw new Error(
+            "Your account does not have an authorised portal role."
+          );
+        }
+
+        // Load all profiles linked to this authenticated login.
+        const {
+          data: linkRows,
+          error: linksError,
+        } = await supabase
+          .from("member_account_links")
+          .select("auth_user_id, profile_id, is_primary")
+          .eq("auth_user_id", session.user.id);
+
+        if (!isActive) return;
+
+        if (linksError) {
+          throw new Error(
+            `Unable to load your linked member profiles: ${linksError.message}`
+          );
+        }
+
+        if (!linkRows || linkRows.length === 0) {
+          throw new Error(
+            "No member profiles are linked to this login. Please contact an administrator."
+          );
+        }
+
+        if (linkRows.length > 4) {
+          throw new Error(
+            "This login has more than four linked profiles. Please contact an administrator."
+          );
+        }
+
+        // Every login must have exactly one primary profile.
+        const primaryLinks = linkRows.filter(
+          (link) => link.is_primary === true
         );
-        setProfile(null);
-      } else if (data.account_status !== "active") {
-        setProfileError(
-          "Your 0190 Social Club account has been disabled. Please contact an administrator."
+
+        if (
+          primaryLinks.length !== 1 ||
+          primaryLinks[0].profile_id !== session.user.id
+        ) {
+          throw new Error(
+            "Your login does not have one valid primary member profile. Please contact an administrator."
+          );
+        }
+
+        const profileIds = linkRows.map(
+          (link) => link.profile_id
         );
-        setProfile(null);
-      } else if (!["admin", "member"].includes(data.role)) {
-        setProfileError(
-          "Your account does not have an authorised portal role."
+
+        // Load the actual member profile records.
+        const {
+          data: linkedProfileRows,
+          error: linkedProfilesError,
+        } = await supabase
+          .from("profiles")
+          .select(profileColumns)
+          .in("id", profileIds);
+
+        if (!isActive) return;
+
+        if (linkedProfilesError) {
+          throw new Error(
+            `Unable to load your member profiles: ${linkedProfilesError.message}`
+          );
+        }
+
+        const profileById = new Map(
+          (linkedProfileRows || []).map((item) => [
+            item.id,
+            item,
+          ])
         );
-        setProfile(null);
-      } else {
+
+        const primaryProfile = profileById.get(session.user.id);
+
+        if (
+          !primaryProfile ||
+          primaryProfile.role !== "member" ||
+          primaryProfile.account_status !== "active"
+        ) {
+          throw new Error(
+            "Your primary member profile is unavailable or disabled. Please contact an administrator."
+          );
+        }
+
+        // Disabled secondary profiles are not offered for switching.
+        // Their records and account links remain intact.
+        const availableProfiles = linkRows
+          .map((link) => {
+            const linkedProfile = profileById.get(link.profile_id);
+
+            if (
+              !linkedProfile ||
+              linkedProfile.role !== "member" ||
+              linkedProfile.account_status !== "active"
+            ) {
+              return null;
+            }
+
+            return {
+              ...linkedProfile,
+              email: session.user.email || linkedProfile.email,
+              is_primary: link.is_primary,
+            };
+          })
+          .filter(Boolean)
+          .sort(
+            (a, b) =>
+              Number(b.is_primary) - Number(a.is_primary)
+          );
+
+        if (
+          !availableProfiles.some(
+            (item) => item.id === primaryProfile.id
+          )
+        ) {
+          throw new Error(
+            "Your primary member profile could not be added to the account selector."
+          );
+        }
+
+        if (!isActive) return;
+
+        setProfiles(availableProfiles);
+
         setProfile({
-          ...data,
-          email: session.user.email,
+          ...primaryProfile,
+          email: session.user.email || primaryProfile.email,
+          is_primary: true,
         });
-      }
 
-      setProfileLoading(false);
+        setSelectedProfileId(primaryProfile.id);
+
+      } catch (error) {
+        console.error("Member profile access error:", error);
+
+        if (isActive) {
+          setProfileError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load your club account."
+          );
+
+          setProfile(null);
+          setProfiles([]);
+          setSelectedProfileId(null);
+        }
+      } finally {
+        if (isActive) {
+          setProfileLoading(false);
+        }
+      }
     };
 
-    loadProfile();
+    loadProfileAccess();
 
     return () => {
       isActive = false;
     };
   }, [session, recoveryMode]);
+
+  /* =========================================
+     SWITCH ACTIVE MEMBER PROFILE
+  ========================================= */
+
+  const handleProfileChange = (profileId) => {
+    const nextProfile = profiles.find(
+      (item) => item.id === profileId
+    );
+
+    if (!nextProfile) {
+      setProfileError(
+        "That member profile is not available for this login."
+      );
+      return;
+    }
+
+    setProfileError("");
+    setSelectedProfileId(nextProfile.id);
+    setProfile(nextProfile);
+  };
+
+  /* =========================================
+     SIGN OUT
+  ========================================= */
 
   const handleSignOut = async () => {
     const { error } = await supabase.auth.signOut();
@@ -314,6 +521,10 @@ function AuthGate({ children }) {
       setProfileError(error.message);
     }
   };
+
+  /* =========================================
+     AUTHENTICATION STATES
+  ========================================= */
 
   if (recoveryMode) {
     return <PasswordUpdate />;
@@ -346,8 +557,10 @@ function AuthGate({ children }) {
       <div className="auth-message">
         <ShieldAlert size={38} />
         <h2>Account access unavailable</h2>
+
         <p>
-          {profileError || "Your club profile could not be loaded."}
+          {profileError ||
+            "Your club profile could not be loaded."}
         </p>
 
         <button onClick={handleSignOut}>
@@ -358,14 +571,25 @@ function AuthGate({ children }) {
     );
   }
 
+  /* =========================================
+     MEMBER PORTAL
+  ========================================= */
+
   if (profile.role === "member") {
     return (
       <MemberPortal
+        key={selectedProfileId || profile.id}
         profile={profile}
+        profiles={profiles}
+        onProfileChange={handleProfileChange}
         onSignOut={handleSignOut}
       />
     );
   }
+
+  /* =========================================
+     ADMIN PORTAL
+  ========================================= */
 
   return children({
     profile,

@@ -212,7 +212,12 @@ const getInitialTheme = () => {
    MAIN PORTAL
    ========================================= */
 
-export default function MemberPortal({ profile, onSignOut }) {
+export default function MemberPortal({
+  profile,
+  profiles = [],
+  onProfileChange,
+  onSignOut,
+}) {
   const [activePage, setActivePage] = useState("Dashboard");
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState(getInitialTheme);
@@ -232,6 +237,15 @@ export default function MemberPortal({ profile, onSignOut }) {
 
   const memberId = profile?.id;
   const firstName = (profile?.full_name || "Member").split(" ")[0];
+
+  // Profiles linked to this login (supplied by AuthGate).
+  // The selected profile decides whose records are loaded.
+  const availableProfiles =
+    Array.isArray(profiles) && profiles.length > 0
+      ? profiles
+      : profile
+        ? [{ ...profile, is_primary: true }]
+        : [];
 
   /* ---------- theme ---------- */
 
@@ -279,6 +293,7 @@ export default function MemberPortal({ profile, onSignOut }) {
     const load = async () => {
       setLoading(true);
       setError("");
+      setData(EMPTY_DATA);
 
       try {
         const [contributionRes, fineRes, loanRes] = await Promise.all([
@@ -832,6 +847,25 @@ export default function MemberPortal({ profile, onSignOut }) {
             >
               {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             </button>
+
+            {availableProfiles.length > 1 && (
+              <label className="mp-account-switcher">
+                <span>Member profile</span>
+
+                <select
+                  value={profile?.id || ""}
+                  onChange={(event) => onProfileChange?.(event.target.value)}
+                  aria-label="Switch member profile"
+                >
+                  {availableProfiles.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.full_name} · #{item.member_number || "Unassigned"}
+                      {item.is_primary ? " (Primary)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <div className="mp-topbar-profile">
               <div className="mp-avatar">

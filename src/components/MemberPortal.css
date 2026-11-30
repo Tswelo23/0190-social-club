@@ -1739,3 +1739,215 @@
     break-inside: avoid;
   }
 }
+/* =========================================================
+   MEMBER PORTAL — MULTI-PROFILE SWITCHER
+   Append this file's contents to MemberPortal.css.
+========================================================= */
+
+.mp-account-switcher {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 210px;
+  max-width: 300px;
+}
+
+.mp-account-switcher > span {
+  color: #718096;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mp-account-switcher select {
+  width: 100%;
+  min-height: 39px;
+  padding: 8px 34px 8px 11px;
+  border: 1px solid #d8e0eb;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #172b4d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.mp-account-switcher select:focus-visible {
+  border-color: #c3943f;
+  box-shadow: 0 0 0 3px rgba(195, 148, 63, 0.18);
+}
+
+.mp-account-switcher select:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.mp-account-switcher option {
+  color: #172b4d;
+  background: #ffffff;
+}
+
+.mp[data-mp-theme="dark"] .mp-account-switcher > span {
+  color: #a8b6ca;
+}
+
+.mp[data-mp-theme="dark"] .mp-account-switcher select {
+  color: #f1f5f9;
+  background: #273449;
+  border-color: #475569;
+}
+
+.mp[data-mp-theme="dark"] .mp-account-switcher option {
+  color: #f1f5f9;
+  background: #1f2937;
+}
+
+@media (max-width: 900px) {
+  .mp-topbar-actions {
+    gap: 8px;
+  }
+
+  .mp-account-switcher {
+    min-width: 175px;
+    max-width: 230px;
+  }
+}
+
+@media (max-width: 650px) {
+  .mp-topbar {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .mp-topbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .mp-account-switcher {
+    order: 5;
+    flex: 1 1 100%;
+    min-width: 100%;
+    max-width: none;
+  }
+
+  .mp-account-switcher select {
+    min-height: 42px;
+  }
+}
+
+@media print {
+  .mp-account-switcher {
+    display: none !important;
+  }
+}
+/* =========================================
+   MULTIPLE MEMBER ACCOUNT SWITCHER
+========================================= */
+
+.mp-account-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 190px;
+  max-width: 280px;
+}
+
+.mp-account-switcher > span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #718096;
+}
+
+.mp-account-switcher select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 32px 8px 11px;
+  border: 1px solid #d8e1ed;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #172b4d;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mp-account-switcher select:hover {
+  border-color: #c3943f;
+}
+
+.mp-account-switcher select:focus {
+  border-color: #c3943f;
+  box-shadow: 0 0 0 3px rgba(195, 148, 63, 0.18);
+}
+
+.mp-account-switcher option {
+  background: #ffffff;
+  color: #172b4d;
+}
+
+/* Dark theme */
+
+[data-mp-theme="dark"] .mp-account-switcher > span {
+  color: #a9b8cc;
+}
+
+[data-mp-theme="dark"] .mp-account-switcher select {
+  background: #24364d;
+  color: #f2f6fc;
+  border-color: #41536c;
+}
+
+[data-mp-theme="dark"] .mp-account-switcher option {
+  background: #24364d;
+  color: #f2f6fc;
+}
+
+/* Tablet */
+
+@media (max-width: 900px) {
+  .mp-account-switcher {
+    max-width: 230px;
+  }
+
+  .mp-topbar-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* Mobile */
+
+@media (max-width: 640px) {
+  .mp-topbar-actions {
+    gap: 7px;
+  }
+
+  .mp-account-switcher {
+    order: 3;
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+
+  .mp-account-switcher select {
+    min-height: 40px;
+    font-size: 12px;
+  }
+}
+
+/* Printing */
+
+@media print {
+  .mp-account-switcher {
+    display: none !important;
+  }
+}
