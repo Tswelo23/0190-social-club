@@ -705,7 +705,7 @@ function Contributions() {
               <input
                 type="number"
                 name="amount"
-                min="0.01"
+                min="0"
                 step="0.01"
                 placeholder="Enter any amount"
                 value={formData.amount}
